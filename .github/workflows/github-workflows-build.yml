@@ -16,3 +16,7 @@ jobs:
         with:
           name: PhonePet-apk
           path: src/app/build/outputs/apk/debug/*.apk
+
+
+          
+      - run: sed -i 's/Process\.myUid()/android.os.Process.myUid()/' src/app/src/main/java/com/pet/buddy/MainActivity.java
