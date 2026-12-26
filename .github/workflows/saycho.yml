@@ -1,0 +1,82 @@
+name: saycho-apk
+on: [push, workflow_dispatch]
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Make Android project
+        run: |
+          cat saycho.0* > game.zip
+          unzip -q game.zip
+          M=w/app/src/main
+          mkdir -p $M/assets $M/java/com/saycho/game
+          cp -r SAYCHO_HTML5/{index.html,game.js,style.css,manifest.webmanifest,assets} $M/assets/
+          cat > w/settings.gradle <<'X'
+          pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+          include ':app'
+          X
+          cat > w/build.gradle <<'X'
+          plugins { id 'com.android.application' version '8.5.2' apply false }
+          allprojects { repositories { google(); mavenCentral() } }
+          X
+          cat > w/app/build.gradle <<'X'
+          plugins { id 'com.android.application' }
+          android {
+              namespace 'com.saycho.game'
+              compileSdk 34
+              defaultConfig { applicationId 'com.saycho.game'; minSdk 26; targetSdk 34; versionCode 1; versionName '1.0' }
+          }
+          X
+          cat > $M/AndroidManifest.xml <<'X'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+            <application android:label="SAYCHO">
+              <activity android:name=".MainActivity" android:exported="true"
+                  android:screenOrientation="sensorLandscape"
+                  android:configChanges="orientation|screenSize|keyboardHidden"
+                  android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen">
+                <intent-filter>
+                  <action android:name="android.intent.action.MAIN"/>
+                  <category android:name="android.intent.category.LAUNCHER"/>
+                </intent-filter>
+              </activity>
+            </application>
+          </manifest>
+          X
+          cat > $M/java/com/saycho/game/MainActivity.java <<'X'
+          package com.saycho.game;
+          import android.app.Activity;
+          import android.os.Bundle;
+          import android.view.View;
+          import android.webkit.*;
+
+          public class MainActivity extends Activity {
+              private WebView web;
+              protected void onCreate(Bundle b) {
+                  super.onCreate(b);
+                  web = new WebView(this);
+                  WebSettings s = web.getSettings();
+                  s.setJavaScriptEnabled(true);
+                  s.setDomStorageEnabled(true);
+                  s.setAllowFileAccess(true);
+                  s.setMediaPlaybackRequiresUserGesture(false);
+                  web.setWebChromeClient(new WebChromeClient());
+                  setContentView(web);
+                  web.loadUrl("file:///android_asset/index.html");
+              }
+              public void onWindowFocusChanged(boolean f) {
+                  super.onWindowFocusChanged(f);
+                  if (f) web.setSystemUiVisibility(View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                      | View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION);
+              }
+              protected void onPause() { super.onPause(); web.onPause(); }
+              protected void onResume() { super.onResume(); web.onResume(); }
+          }
+          X
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.7' }
+      - run: gradle -p w assembleDebug
+      - uses: actions/upload-artifact@v4
+        with: { name: SAYCHO-apk, path: w/app/build/outputs/apk/debug/*.apk }
